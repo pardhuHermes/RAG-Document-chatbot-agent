@@ -4,24 +4,59 @@
 #-----------------------------------------------------------------------------------------------------------------------
 
 import streamlit as st
-temp = 'answer_agent_input'
+from process_app import pdf_loader,invocation , chunking ,chaining 
+from embed_vectordb_app import document_embedding,retrive, vector_retrival
 st.title('Answer and Validate Agent')
 
-user_text = st.text_input('',placeholder='Ask anything...')
+# user_file = st.file_uploader(label='upload')
+# if user_file:
+#     loaded_docs = pdf_loader(user_file)
+#     loaded_chunks = chunking(loaded_docs)
+#     text = chunk_to_text(loaded_chunks)
+#     st.write(text)
 
-answer , validate = st.columns(2,divider=True)
-with answer:
-    pdf = st.file_uploader('Upload documents',width=330)
-    if st.button('Ask',icon=":material/arrow_upward:",type='primary'):
-        st.write('Answer Received')
-with validate:
-    answer_txt = st.text_area(
-    "Text to Validate",
-    "It was the best of times, it was the worst of times, it was the age of "
-    "wisdom, it was the age of foolishness, it was the epoch of belief, it "
-    "was the epoch of incredulity, it was the season of Light, it was the "
-    "season of Darkness, it was the spring of hope, it was the winter of "
-    "despair, (...)",
-    height=129)
-    if st.button('Validate',icon=":material/done_outline:",type='primary'):
-        st.write("Validated")
+# Initialize chat history
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# Display previous messages
+for message in st.session_state.messages:
+
+    with st.chat_message(message["role"]):
+        st.write(message["content"])
+
+# Get new user input
+if user_input := st.chat_input("Ask something...",accept_file=True,file_type=["pdf"]):
+    if user_input:
+        st.spinner("Processing...")
+        question = user_input.text
+        uploaded_file = user_input.files
+        if uploaded_file:
+            loaded_docs = pdf_loader(uploaded_file[0])
+            loaded_chunks = chunking(loaded_docs)
+            vector = document_embedding(loaded_chunks)
+        vector = vector_retrival()
+        context = retrive(vector,question)
+
+    # Store user message
+    st.session_state.messages.append({
+        "role": "user",
+        "content": question
+    })
+
+    with st.chat_message("user"):
+        st.write(question)  
+
+    ## Response by LLM
+    chain = chaining(context,question)
+    response = invocation(chain,question,context)
+
+    # Store assistant response
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": response
+    })
+
+    with st.chat_message("assistant"):
+        st.write(response)
+
